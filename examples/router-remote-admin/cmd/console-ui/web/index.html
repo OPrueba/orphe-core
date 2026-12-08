@@ -1,0 +1,1577 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ASUS Router Console — Orphe-Core</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/xterm@5.3.0/css/xterm.css" />
+  <style>
+    :root {
+      --bg-deep: #0f0f10;
+      --bg-page: #141415;
+      --bg-card: #19191b;
+      --bg-raised: #232325;
+      --hairline: rgba(237, 237, 237, 0.08);
+      --hairline-strong: rgba(237, 237, 237, 0.14);
+      --text-primary: #ededed;
+      --text-secondary: #a1a1a6;
+      --text-muted: #85858b;
+      --accent: #38bdf8;
+      --positive: #4cc38a;
+      --negative: #e5484d;
+      --warning: #d9a036;
+      --ease: cubic-bezier(0.22, 1, 0.36, 1);
+      --font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Noto Sans TC", sans-serif;
+      --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      background: var(--bg-page);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 20px;
+      font-weight: 400;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Top Bar — 56px tall */
+    .topbar {
+      height: 56px;
+      background: var(--bg-deep);
+      border-bottom: 1px solid var(--hairline);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .topbar-inner {
+      max-width: 1440px;
+      height: 100%;
+      margin: 0 auto;
+      padding: 0 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+    .brand-mark {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      background: var(--bg-raised);
+      border: 1px solid var(--hairline-strong);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-primary);
+      flex-shrink: 0;
+    }
+    .brand-name {
+      font-size: 16px;
+      font-weight: 500;
+      line-height: 20px;
+      color: var(--text-primary);
+      white-space: nowrap;
+    }
+    .brand-meta {
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--text-muted);
+      padding-left: 12px;
+      border-left: 1px solid var(--hairline);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-shrink: 0;
+    }
+
+    /* Signature detail: single 6px live dot + quiet mono readout */
+    .live-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--text-secondary);
+    }
+    .live-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--text-muted);
+      flex-shrink: 0;
+    }
+    .live-dot.ok { background: var(--positive); }
+    .live-dot.warn { background: var(--warning); }
+    .live-dot.err { background: var(--negative); }
+
+    .lang-switch {
+      display: inline-flex;
+      background: var(--bg-card);
+      border: 1px solid var(--hairline);
+      border-radius: 8px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .lang-btn {
+      height: 28px;
+      padding: 0 10px;
+      border: none;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background-color 140ms var(--ease), color 140ms var(--ease);
+    }
+    .lang-btn:hover { color: var(--text-primary); }
+    .lang-btn.active {
+      background: var(--bg-raised);
+      color: var(--text-primary);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+
+    /* Main Shell */
+    .shell {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    /* Row 1: 4 Stat Cards (numbers only, uniform height) */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 16px;
+    }
+    .stat-card {
+      background: var(--bg-card);
+      border: 1px solid var(--hairline);
+      border-radius: 12px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .stat-label {
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--text-muted);
+      letter-spacing: 0.01em;
+    }
+    .stat-value {
+      font-family: var(--font-mono);
+      font-size: 28px;
+      line-height: 32px;
+      font-weight: 500;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+    }
+    .stat-value.accent { color: var(--accent); }
+    .stat-sub {
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Asymmetric 12-col grids */
+    .grid-telemetry {
+      display: grid;
+      grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
+      gap: 16px;
+      align-items: stretch;
+    }
+    .grid-controls {
+      display: grid;
+      grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+      gap: 16px;
+      align-items: start;
+    }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--hairline);
+      border-radius: 14px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .card-title-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+    .card-title {
+      margin: 0;
+      font-size: 15px;
+      line-height: 20px;
+      font-weight: 500;
+      color: var(--text-primary);
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .card-subtitle {
+      margin: 0;
+      font-size: 13px;
+      line-height: 18px;
+      color: var(--text-muted);
+    }
+
+    .icon {
+      width: 16px;
+      height: 16px;
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+
+    /* Segmented toggle */
+    .segmented {
+      display: inline-flex;
+      background: var(--bg-deep);
+      border: 1px solid var(--hairline);
+      border-radius: 8px;
+      padding: 2px;
+      gap: 2px;
+      flex-shrink: 0;
+    }
+    .seg-btn {
+      height: 28px;
+      padding: 0 12px;
+      border: none;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background-color 140ms var(--ease), color 140ms var(--ease);
+    }
+    .seg-btn:hover { color: var(--text-primary); }
+    .seg-btn.active {
+      background: var(--bg-raised);
+      color: var(--text-primary);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+
+    /* Chart moment */
+    .chart-legend {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--text-secondary);
+    }
+    .legend-items {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .legend-swatch {
+      width: 12px;
+      height: 2px;
+      border-radius: 1px;
+    }
+    .chart-wrap {
+      width: 100%;
+      height: 260px;
+      background: var(--bg-deep);
+      border: 1px solid var(--hairline);
+      border-radius: 10px;
+      padding: 12px 12px 8px 12px;
+      position: relative;
+    }
+    .chart-wrap svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* Process & Storage Breakdown Table */
+    .breakdown-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+      line-height: 20px;
+    }
+    .breakdown-table th {
+      text-align: left;
+      font-weight: 400;
+      font-size: 12px;
+      color: var(--text-muted);
+      padding: 0 0 8px 0;
+      border-bottom: 1px solid var(--hairline);
+    }
+    .breakdown-table th.num,
+    .breakdown-table td.num {
+      text-align: right;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+    .breakdown-table td {
+      padding: 10px 0;
+      border-bottom: 1px solid var(--hairline);
+      color: var(--text-secondary);
+    }
+    .breakdown-table tr:last-child td {
+      border-bottom: none;
+    }
+    .breakdown-table td.proc-name {
+      color: var(--text-primary);
+      font-family: var(--font-mono);
+      font-size: 12px;
+    }
+    .breakdown-table tr.total-row td {
+      color: var(--text-primary);
+      font-weight: 500;
+      padding-top: 12px;
+    }
+
+    .storage-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--hairline);
+    }
+    .storage-row {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .storage-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--text-secondary);
+    }
+    .bar-track {
+      height: 4px;
+      background: var(--bg-raised);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      background: var(--text-secondary);
+      border-radius: 2px;
+      transition: transform 240ms var(--ease);
+      transform-origin: left center;
+    }
+    .bar-fill.accent { background: var(--accent); }
+
+    /* Controls & Forms */
+    .left-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .meta-strip {
+      background: var(--bg-deep);
+      border: 1px solid var(--hairline);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--text-secondary);
+      word-break: break-all;
+    }
+    .btn-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .btn {
+      height: 36px;
+      padding: 0 16px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      cursor: pointer;
+      transition: background-color 140ms var(--ease), border-color 140ms var(--ease), color 140ms var(--ease), transform 120ms var(--ease);
+    }
+    .btn:active:not(:disabled) { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn:focus-visible, input:focus-visible, textarea:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .btn-primary {
+      background: var(--text-primary);
+      color: var(--bg-page);
+    }
+    .btn-primary:hover:not(:disabled) { background: #ffffff; }
+
+    .btn-secondary {
+      background: var(--bg-raised);
+      color: var(--text-primary);
+      border-color: var(--hairline-strong);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+    .btn-secondary:hover:not(:disabled) {
+      background: #2b2b2e;
+      border-color: rgba(237, 237, 237, 0.22);
+    }
+
+    .btn-danger {
+      background: rgba(229, 72, 77, 0.14);
+      color: #f4a4a7;
+      border-color: rgba(229, 72, 77, 0.3);
+    }
+    .btn-danger:hover:not(:disabled) { background: rgba(229, 72, 77, 0.22); }
+
+    .btn-sm {
+      height: 32px;
+      padding: 0 12px;
+      font-size: 12px;
+      border-radius: 6px;
+    }
+
+    .field-row {
+      display: flex;
+      align-items: flex-end;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      flex: 1;
+      min-width: 140px;
+    }
+    .field label {
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--text-muted);
+    }
+    input[type="text"], input[type="password"], textarea {
+      width: 100%;
+      background: var(--bg-deep);
+      border: 1px solid var(--hairline-strong);
+      border-radius: 8px;
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      line-height: 20px;
+      padding: 8px 12px;
+      transition: border-color 140ms var(--ease);
+    }
+    input[type="text"], input[type="password"] { height: 36px; }
+    textarea {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 18px;
+      resize: vertical;
+    }
+    input:focus, textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    .status-line {
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--text-muted);
+      min-height: 16px;
+    }
+    .status-line.ok { color: var(--positive); }
+    .status-line.err { color: var(--negative); }
+
+    /* Terminal Surface */
+    .terminal-shell {
+      background: var(--bg-deep);
+      border: 1px solid var(--hairline);
+      border-radius: 10px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .terminal-head {
+      height: 36px;
+      padding: 0 12px;
+      border-bottom: 1px solid var(--hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--bg-card);
+    }
+    .terminal-meta {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+    #xterm-container {
+      width: 100%;
+      height: 340px;
+      padding: 12px;
+      background: var(--bg-deep);
+    }
+    .terminal-empty {
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-muted);
+      font-size: 13px;
+      text-align: center;
+      padding: 24px;
+    }
+    .keycap-bar {
+      padding: 8px 12px;
+      border-top: 1px solid var(--hairline);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      background: var(--bg-card);
+    }
+    .keycap-label {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-right: 4px;
+    }
+    .keycap {
+      height: 24px;
+      padding: 0 8px;
+      border-radius: 4px;
+      border: 1px solid var(--hairline-strong);
+      background: var(--bg-raised);
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      cursor: pointer;
+      transition: color 140ms var(--ease), border-color 140ms var(--ease);
+    }
+    .keycap:hover:not(:disabled) {
+      color: var(--text-primary);
+      border-color: rgba(237, 237, 237, 0.28);
+    }
+    .keycap:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    /* Pairing Accordion */
+    details.pairing-card {
+      background: var(--bg-card);
+      border: 1px solid var(--hairline);
+      border-radius: 14px;
+      padding: 16px 20px;
+    }
+    details.pairing-card summary {
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text-primary);
+    }
+    details.pairing-card summary::-webkit-details-marker { display: none; }
+    details.pairing-card[open] summary { margin-bottom: 16px; }
+    .pairing-body {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* Responsive */
+    @media (max-width: 1080px) {
+      .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .grid-telemetry, .grid-controls { grid-template-columns: minmax(0, 1fr); }
+    }
+    @media (max-width: 640px) {
+      .topbar-inner { padding: 0 16px; }
+      .brand-meta { display: none; }
+      .shell { padding: 16px; gap: 16px; }
+      .stats-grid { grid-template-columns: minmax(0, 1fr); }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg class="icon" style="color:var(--text-primary)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="14" width="20" height="6" rx="2"/>
+            <path d="M6 17h.01M10 17h.01"/>
+            <path d="M12 14V8"/>
+            <path d="M8.5 5.5a5 5 0 0 1 7 0"/>
+          </svg>
+        </span>
+        <span class="brand-name" id="brand-name">ASUS Router Console</span>
+        <span class="brand-meta mono" id="brand-meta">Orphe-Core P2P</span>
+      </div>
+      <div class="topbar-right">
+        <div class="live-link mono" id="live-link">
+          <span class="live-dot" id="live-dot"></span>
+          <span id="live-text">Connecting</span>
+        </div>
+        <div class="lang-switch" role="group" aria-label="Language">
+          <button type="button" class="lang-btn" id="lang-zh" data-lang="zh-Hant">繁中</button>
+          <button type="button" class="lang-btn" id="lang-en" data-lang="en">EN</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="shell">
+    <!-- Row 1: 4 Stat Cards -->
+    <section class="stats-grid" aria-label="Router telemetry summary">
+      <div class="stat-card">
+        <div class="stat-label" data-i18n="stat_sys_cpu">Router CPU load</div>
+        <div class="stat-value" id="val-sys-cpu">--</div>
+        <div class="stat-sub mono" id="sub-sys-cpu">--</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label" data-i18n="stat_sys_mem">Router memory</div>
+        <div class="stat-value" id="val-sys-mem">--</div>
+        <div class="stat-sub mono" id="sub-sys-mem">--</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label" data-i18n="stat_app_mem">Orphe app memory</div>
+        <div class="stat-value accent" id="val-app-mem">--</div>
+        <div class="stat-sub mono" id="sub-app-mem">--</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label" data-i18n="stat_app_cpu">Orphe app CPU</div>
+        <div class="stat-value" id="val-app-cpu">--</div>
+        <div class="stat-sub mono" id="sub-app-cpu">--</div>
+      </div>
+    </section>
+
+    <!-- Row 2: Main Telemetry Chart (8 cols) + Process & Storage Footprint (4 cols) -->
+    <section class="grid-telemetry">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title-group">
+            <h2 class="card-title">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+              <span data-i18n="chart_title">Router resource telemetry</span>
+            </h2>
+            <p class="card-subtitle" data-i18n="chart_sub">2-second live stream & 7-day persisted history</p>
+          </div>
+          <div class="btn-row">
+            <div class="segmented" role="group" aria-label="Time range">
+              <button type="button" class="seg-btn active" data-range="live" data-i18n="range_live">Live</button>
+              <button type="button" class="seg-btn" data-range="1h">1h</button>
+              <button type="button" class="seg-btn" data-range="6h">6h</button>
+              <button type="button" class="seg-btn" data-range="24h">24h</button>
+              <button type="button" class="seg-btn" data-range="7d">7d</button>
+            </div>
+            <div class="segmented" role="group" aria-label="Metric">
+              <button type="button" class="seg-btn active" id="mode-cpu" data-mode="cpu" data-i18n="tab_cpu">CPU</button>
+              <button type="button" class="seg-btn" id="mode-mem" data-mode="mem" data-i18n="tab_mem">Memory</button>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-export-csv" title="Export CSV">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <span>CSV</span>
+            </button>
+          </div>
+        </div>
+        <div class="chart-legend">
+          <div class="legend-items">
+            <span class="legend-item">
+              <span class="legend-swatch" style="background:#a1a1a6"></span>
+              <span id="legend-sys-label">System CPU</span>
+              <span class="mono" id="legend-sys-val" style="color:var(--text-primary)">--</span>
+            </span>
+            <span class="legend-item">
+              <span class="legend-swatch" style="background:var(--accent)"></span>
+              <span id="legend-app-label">Orphe app</span>
+              <span class="mono" id="legend-app-val" style="color:var(--accent)">--</span>
+            </span>
+          </div>
+          <span class="mono" id="telemetry-uptime" style="color:var(--text-muted)">--</span>
+        </div>
+        <div class="chart-wrap">
+          <svg id="telemetry-svg" viewBox="0 0 760 236" preserveAspectRatio="none" aria-label="Telemetry chart"></svg>
+        </div>
+        <div class="chart-legend" style="padding-top:4px;border-top:1px solid var(--hairline)">
+          <span class="mono" id="history-summary" style="color:var(--text-muted)">--</span>
+          <span class="mono" id="history-retention" style="color:var(--text-muted)">--</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title-group">
+            <h2 class="card-title">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/></svg>
+              <span data-i18n="proc_title">App footprint on router</span>
+            </h2>
+            <p class="card-subtitle" data-i18n="proc_sub">Process RSS, CPU share and flash usage</p>
+          </div>
+        </div>
+
+        <table class="breakdown-table">
+          <thead>
+            <tr>
+              <th data-i18n="col_process">Process</th>
+              <th class="num" data-i18n="col_cpu">CPU</th>
+              <th class="num" data-i18n="col_rss">RSS</th>
+              <th class="num" data-i18n="col_share">RAM %</th>
+            </tr>
+          </thead>
+          <tbody id="proc-tbody">
+            <tr><td colspan="4" style="color:var(--text-muted)">--</td></tr>
+          </tbody>
+        </table>
+
+        <div class="storage-list" id="storage-list"></div>
+      </div>
+    </section>
+
+    <!-- Row 3: Web UI + Pairing (4 cols) | SSH Shell (8 cols) -->
+    <section class="grid-controls">
+      <div class="left-stack">
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title-group">
+              <h2 class="card-title">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+                <span data-i18n="web_title">ASUSWRT admin interface</span>
+              </h2>
+              <p class="card-subtitle" data-i18n="web_sub">Reverse proxy over Orphe-Core TCP forward</p>
+            </div>
+          </div>
+          <div class="meta-strip" id="web-proxy-url">--</div>
+          <div class="btn-row">
+            <button type="button" id="btn-open-web" class="btn btn-primary" disabled>
+              <span data-i18n="btn_open_web">Open ASUS Web UI</span>
+              <svg class="icon" style="color:var(--bg-page)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+            </button>
+            <button type="button" id="btn-jump-web" class="btn btn-secondary" disabled data-i18n="btn_same_tab">Same tab</button>
+            <button type="button" id="btn-ping" class="btn btn-secondary" disabled data-i18n="btn_ping">Ping</button>
+          </div>
+          <div id="web-status" class="status-line mono"></div>
+        </div>
+
+        <details id="pairing-box" class="pairing-card">
+          <summary>
+            <span style="display:inline-flex;align-items:center;gap:8px">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+              <span data-i18n="pair_title">Node identity & pairing</span>
+            </span>
+            <span class="mono" style="font-size:12px;color:var(--text-muted)" id="pair-summary-state">--</span>
+          </summary>
+          <div class="pairing-body">
+            <div class="field">
+              <label data-i18n="local_peer_label">Console Peer ID</label>
+              <div class="meta-strip" id="local-peer-id">--</div>
+            </div>
+            <div class="field">
+              <label data-i18n="local_code_label">Console pairing code</label>
+              <textarea id="local-pairing-code" rows="2" readonly></textarea>
+              <div class="btn-row" style="margin-top:4px">
+                <button type="button" id="btn-copy-code" class="btn btn-secondary btn-sm" data-i18n="btn_copy">Copy code</button>
+              </div>
+            </div>
+            <div class="field">
+              <label for="router-code-input" data-i18n="router_code_label">Pair router agent</label>
+              <textarea id="router-code-input" rows="2"></textarea>
+              <div class="btn-row" style="margin-top:4px">
+                <button type="button" id="btn-pair-router" class="btn btn-primary btn-sm" data-i18n="btn_pair">Pair router</button>
+                <button type="button" id="btn-refresh" class="btn btn-secondary btn-sm" data-i18n="btn_refresh">Refresh</button>
+              </div>
+            </div>
+            <div id="pair-status" class="status-line"></div>
+          </div>
+        </details>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title-group">
+            <h2 class="card-title">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+              <span data-i18n="ssh_title">Router shell (SSH)</span>
+            </h2>
+            <p class="card-subtitle" data-i18n="ssh_sub">Interactive PTY session to ASUSWRT Dropbear</p>
+          </div>
+        </div>
+
+        <form id="ssh-form" autocomplete="off">
+          <div class="field-row">
+            <div class="field">
+              <label for="ssh-user" data-i18n="ssh_user_label">Username</label>
+              <input id="ssh-user" type="text" value="admin" required />
+            </div>
+            <div class="field">
+              <label for="ssh-pass" data-i18n="ssh_pass_label">Password</label>
+              <input id="ssh-pass" type="password" required />
+            </div>
+            <div class="btn-row">
+              <button id="btn-ssh-connect" type="submit" class="btn btn-primary" disabled data-i18n="btn_connect">Connect</button>
+              <button id="btn-ssh-disconnect" type="button" class="btn btn-danger" style="display:none" data-i18n="btn_disconnect">Disconnect</button>
+            </div>
+          </div>
+        </form>
+        <div id="ssh-status" class="status-line"></div>
+
+        <div class="terminal-shell">
+          <div class="terminal-head">
+            <span class="terminal-meta mono">
+              <span class="live-dot" id="term-dot"></span>
+              <span id="term-title">ssh://router:22</span>
+            </span>
+            <button type="button" id="btn-term-clear" class="keycap" data-i18n="btn_clear">Clear</button>
+          </div>
+          <div id="xterm-container">
+            <div class="terminal-empty" id="term-empty" data-i18n="term_idle">Enter router credentials above to open an interactive shell</div>
+          </div>
+          <div class="keycap-bar">
+            <span class="keycap-label" data-i18n="quick_label">Quick</span>
+            <button type="button" class="keycap quick-cmd" disabled data-cmd="uname -a&#10;">uname -a</button>
+            <button type="button" class="keycap quick-cmd" disabled data-cmd="top -bn1 | head -n 15&#10;">top</button>
+            <button type="button" class="keycap quick-cmd" disabled data-cmd="free&#10;">free</button>
+            <button type="button" class="keycap quick-cmd" disabled data-cmd="df -h&#10;">df -h</button>
+            <button type="button" class="keycap quick-cmd" disabled data-cmd="ps w | grep -E 'router-agent|orphe-core'&#10;">ps orphe</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/xterm@5.3.0/lib/xterm.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xterm-addon-fit@0.8.0/lib/xterm-addon-fit.js"></script>
+  <script>
+    const I18N = {
+      'zh-Hant': {
+        stat_sys_cpu: '路由器 CPU 負載',
+        stat_sys_mem: '路由器記憶體',
+        stat_app_mem: 'Orphe 應用記憶體佔用',
+        stat_app_cpu: 'Orphe 應用 CPU 佔用',
+        chart_title: '路由器系統資源監控',
+        chart_sub: '2 秒即時串流與 7 天本地持久化紀錄',
+        range_live: '即時',
+        tab_cpu: 'CPU',
+        tab_mem: '記憶體',
+        summary_live: '即時 2 分鐘視窗（每 2 秒採樣）',
+        summary_samples: '筆紀錄',
+        summary_avg: '平均',
+        summary_peak: '峰值',
+        retention_prefix: '本機持久化保存',
+        days_retention: '天',
+        legend_sys_cpu: '系統總 CPU',
+        legend_app_cpu: 'Orphe 應用 CPU',
+        legend_sys_mem: '系統總記憶體',
+        legend_app_mem: 'Orphe 應用記憶體',
+        proc_title: '路由器端資源明細',
+        proc_sub: 'router-agent 與 orphe-core 行程及儲存空間',
+        col_process: '行程',
+        col_cpu: 'CPU',
+        col_rss: 'RSS',
+        col_share: '佔比',
+        row_total: '應用合計',
+        web_title: 'ASUSWRT 管理介面',
+        web_sub: '透過 Orphe-Core TCP 通道反向代理至路由器 Web UI',
+        btn_open_web: '開啟 ASUS 管理介面',
+        btn_same_tab: '同分頁跳轉',
+        btn_ping: 'Ping 測試',
+        pair_title: 'Orphe-Core 節點與雙向配對',
+        local_peer_label: '本機 Console Peer ID',
+        local_code_label: '本機 Pairing Code',
+        router_code_label: '配對 ASUS Router',
+        router_code_ph: '貼上 router-agent 的 Pairing Code',
+        btn_copy: '複製配對碼',
+        btn_copied: '已複製',
+        btn_pair: '配對並建立通道',
+        btn_refresh: '重新整理',
+        ssh_title: 'ASUS 底層終端機 (SSH)',
+        ssh_sub: '輸入路由器帳密以建立互動式 Dropbear Shell',
+        ssh_user_label: '登入帳號',
+        ssh_pass_label: '登入密碼',
+        ssh_pass_ph: '輸入路由器密碼',
+        btn_connect: '連線',
+        btn_disconnect: '中斷',
+        btn_clear: '清除',
+        term_idle: '輸入上方路由器帳號與密碼後，點擊「連線」開啟互動式 Shell',
+        quick_label: '常用指令',
+        status_connected: '已連線',
+        status_paired: '已配對',
+        status_unpaired: '未配對',
+        pinging: '正在 Ping 路由器...',
+        ping_ok: 'Ping 回應',
+        ping_fail: 'Ping 失敗',
+        pairing: '正在配對...',
+        pair_ok: '配對完成',
+        pair_fail: '配對失敗',
+        pair_empty: '請輸入 Router Pairing Code',
+        ssh_connecting: '正在建立 SSH 通道...',
+        ssh_connected: '已登入路由器',
+        ssh_closed: 'SSH 連線已關閉',
+        load_prefix: 'Load',
+        cores_unit: '核心',
+        of_total: '共',
+        of_router_ram: '佔路由器總 RAM',
+        uptime_label: '開機時間',
+        days_unit: '天',
+        hours_unit: '小時',
+        mins_unit: '分',
+        waiting_telemetry: '等待路由器遙測資料...'
+      },
+      'en': {
+        stat_sys_cpu: 'Router CPU load',
+        stat_sys_mem: 'Router memory',
+        stat_app_mem: 'Orphe app memory',
+        stat_app_cpu: 'Orphe app CPU',
+        chart_title: 'Router resource telemetry',
+        chart_sub: '2-second live stream & 7-day persisted history',
+        range_live: 'Live',
+        tab_cpu: 'CPU',
+        tab_mem: 'Memory',
+        summary_live: 'Live 2-minute window (2s interval)',
+        summary_samples: 'samples',
+        summary_avg: 'Avg',
+        summary_peak: 'Peak',
+        retention_prefix: 'Persisted locally',
+        days_retention: 'days',
+        legend_sys_cpu: 'System CPU',
+        legend_app_cpu: 'Orphe app CPU',
+        legend_sys_mem: 'System memory',
+        legend_app_mem: 'Orphe app memory',
+        proc_title: 'App footprint on router',
+        proc_sub: 'router-agent + orphe-core processes and flash',
+        col_process: 'Process',
+        col_cpu: 'CPU',
+        col_rss: 'RSS',
+        col_share: 'Share',
+        row_total: 'App total',
+        web_title: 'ASUSWRT admin interface',
+        web_sub: 'Reverse proxy to router Web UI over Orphe-Core',
+        btn_open_web: 'Open ASUS Web UI',
+        btn_same_tab: 'Same tab',
+        btn_ping: 'Ping',
+        pair_title: 'Node identity & pairing',
+        local_peer_label: 'Console Peer ID',
+        local_code_label: 'Console pairing code',
+        router_code_label: 'Pair router agent',
+        router_code_ph: 'Paste router-agent pairing code',
+        btn_copy: 'Copy code',
+        btn_copied: 'Copied',
+        btn_pair: 'Pair router',
+        btn_refresh: 'Refresh',
+        ssh_title: 'Router shell (SSH)',
+        ssh_sub: 'Interactive PTY session to ASUSWRT Dropbear',
+        ssh_user_label: 'Username',
+        ssh_pass_label: 'Password',
+        ssh_pass_ph: 'Router password',
+        btn_connect: 'Connect',
+        btn_disconnect: 'Disconnect',
+        btn_clear: 'Clear',
+        term_idle: 'Enter router credentials above to open an interactive shell',
+        quick_label: 'Quick',
+        status_connected: 'Connected',
+        status_paired: 'Paired',
+        status_unpaired: 'Not paired',
+        pinging: 'Pinging router...',
+        ping_ok: 'Pong',
+        ping_fail: 'Ping failed',
+        pairing: 'Pairing...',
+        pair_ok: 'Paired',
+        pair_fail: 'Pair failed',
+        pair_empty: 'Enter router pairing code',
+        ssh_connecting: 'Opening SSH session...',
+        ssh_connected: 'Connected to router',
+        ssh_closed: 'SSH session closed',
+        load_prefix: 'Load',
+        cores_unit: 'cores',
+        of_total: 'of',
+        of_router_ram: 'of router RAM',
+        uptime_label: 'Uptime',
+        days_unit: 'd',
+        hours_unit: 'h',
+        mins_unit: 'm',
+        waiting_telemetry: 'Waiting for router telemetry...'
+      }
+    };
+
+    let lang = localStorage.getItem('orphe_console_lang') || (navigator.language.startsWith('zh') ? 'zh-Hant' : 'en');
+    let chartMode = 'cpu';
+    let chartRange = 'live';
+    let routerWebPort = '18080';
+    let routerSSHTarget = 'router:22';
+    let sshUserInitialized = false;
+    let lastMetrics = null;
+    let lastHistoryData = null;
+    let lastStatus = null;
+    let ws = null;
+    let term = null;
+    let fitAddon = null;
+    let fallbackPre = null;
+
+    function t(key) {
+      return (I18N[lang] && I18N[lang][key]) || I18N['en'][key] || key;
+    }
+
+    function applyLang() {
+      document.documentElement.lang = lang;
+      localStorage.setItem('orphe_console_lang', lang);
+      document.getElementById('lang-zh').classList.toggle('active', lang === 'zh-Hant');
+      document.getElementById('lang-en').classList.toggle('active', lang === 'en');
+      document.querySelectorAll('[data-i18n]').forEach((el) => {
+        const key = el.getAttribute('data-i18n');
+        el.textContent = t(key);
+      });
+      document.getElementById('router-code-input').placeholder = t('router_code_ph');
+      document.getElementById('ssh-pass').placeholder = t('ssh_pass_ph');
+      if (lastStatus) renderStatus(lastStatus);
+      if (lastMetrics) renderMetrics(lastMetrics);
+    }
+
+    document.getElementById('lang-zh').addEventListener('click', () => { lang = 'zh-Hant'; applyLang(); });
+    document.getElementById('lang-en').addEventListener('click', () => { lang = 'en'; applyLang(); });
+
+    document.getElementById('mode-cpu').addEventListener('click', () => {
+      chartMode = 'cpu';
+      document.getElementById('mode-cpu').classList.add('active');
+      document.getElementById('mode-mem').classList.remove('active');
+      renderActiveChart();
+    });
+    document.getElementById('mode-mem').addEventListener('click', () => {
+      chartMode = 'mem';
+      document.getElementById('mode-mem').classList.add('active');
+      document.getElementById('mode-cpu').classList.remove('active');
+      renderActiveChart();
+    });
+
+    document.querySelectorAll('[data-range]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        chartRange = btn.getAttribute('data-range');
+        document.querySelectorAll('[data-range]').forEach((b) => b.classList.toggle('active', b === btn));
+        if (chartRange === 'live') {
+          renderActiveChart();
+        } else {
+          fetchHistory();
+        }
+      });
+    });
+
+    document.getElementById('btn-export-csv').addEventListener('click', () => {
+      const r = chartRange === 'live' ? '24h' : chartRange;
+      window.location.href = `/api/metrics/export?range=${encodeURIComponent(r)}`;
+    });
+
+    function routerWebURL() {
+      return `${window.location.protocol}//${window.location.hostname}:${routerWebPort}/`;
+    }
+
+    function formatUptime(sec) {
+      if (!sec || sec <= 0) return '--';
+      const d = Math.floor(sec / 86400);
+      const h = Math.floor((sec % 86400) / 3600);
+      const m = Math.floor((sec % 3600) / 60);
+      if (lang === 'zh-Hant') return `${t('uptime_label')} ${d}${t('days_unit')} ${h}${t('hours_unit')} ${m}${t('mins_unit')}`;
+      return `${t('uptime_label')} ${d}${t('days_unit')} ${h}${t('hours_unit')} ${m}${t('mins_unit')}`;
+    }
+
+    function renderStatus(data) {
+      lastStatus = data;
+      routerWebPort = data.router_web_port || '18080';
+      if (data.router_ssh_target) {
+        routerSSHTarget = data.router_ssh_target;
+        if (!ws || ws.readyState !== WebSocket.OPEN) {
+          document.getElementById('term-title').textContent = `ssh://${routerSSHTarget}`;
+        }
+      }
+      if (!sshUserInitialized && data.ssh_user) {
+        document.getElementById('ssh-user').value = data.ssh_user;
+        sshUserInitialized = true;
+      }
+      document.getElementById('local-peer-id').textContent = data.peer_id || '--';
+      document.getElementById('local-pairing-code').value = data.pairing_code || '';
+      document.getElementById('web-proxy-url').textContent = routerWebURL();
+
+      const dot = document.getElementById('live-dot');
+      const liveText = document.getElementById('live-text');
+      const pairState = document.getElementById('pair-summary-state');
+      const ready = Boolean(data.web_ready && data.ssh_ready);
+
+      if (data.router_peer) {
+        const connected = Boolean(data.router_peer.connected);
+        dot.className = 'live-dot ' + (connected ? 'ok' : 'warn');
+        const transport = data.router_peer.transport || 'relay';
+        liveText.textContent = connected ? `${t('status_connected')} · ${transport}` : t('status_paired');
+        pairState.textContent = connected ? transport : t('status_paired');
+      } else {
+        dot.className = 'live-dot warn';
+        liveText.textContent = t('status_unpaired');
+        pairState.textContent = t('status_unpaired');
+        document.getElementById('pairing-box').open = true;
+      }
+
+      document.getElementById('btn-open-web').disabled = !ready;
+      document.getElementById('btn-jump-web').disabled = !ready;
+      document.getElementById('btn-ping').disabled = !data.router_peer_id;
+      if (!ws) document.getElementById('btn-ssh-connect').disabled = !ready;
+    }
+
+    function renderMetrics(m) {
+      lastMetrics = m;
+      if (m.model) {
+        document.getElementById('brand-name').textContent = `${m.model} Console`;
+        document.title = `${m.model} Console — Orphe-Core`;
+        document.getElementById('brand-meta').textContent = `FW ${m.firmware || '--'} · Linux ${m.kernel || '--'}`;
+      }
+
+      document.getElementById('val-sys-cpu').textContent = `${m.system_cpu_percent.toFixed(1)}%`;
+      document.getElementById('sub-sys-cpu').textContent =
+        `${t('load_prefix')} ${m.load_1.toFixed(2)} / ${m.load_5.toFixed(2)} / ${m.load_15.toFixed(2)} · ${m.cpu_cores} ${t('cores_unit')}`;
+
+      document.getElementById('val-sys-mem').textContent = `${m.mem_used_mb.toFixed(1)} MB`;
+      document.getElementById('sub-sys-mem').textContent =
+        `${m.mem_used_percent.toFixed(1)}% ${t('of_total')} ${m.mem_total_mb.toFixed(1)} MB`;
+
+      document.getElementById('val-app-mem').textContent = `${m.app_rss_mb.toFixed(1)} MB`;
+      document.getElementById('sub-app-mem').textContent =
+        `${m.app_mem_percent.toFixed(1)}% ${t('of_router_ram')}`;
+
+      document.getElementById('val-app-cpu').textContent = `${m.app_cpu_percent.toFixed(1)}%`;
+      const totalThreads = (m.processes || []).reduce((acc, p) => acc + (p.threads || 0), 0);
+      document.getElementById('sub-app-cpu').textContent = `router-agent + orphe-core · ${totalThreads} threads`;
+
+      document.getElementById('telemetry-uptime').textContent = formatUptime(m.uptime_seconds);
+
+      // Process breakdown table
+      const tbody = document.getElementById('proc-tbody');
+      const rows = (m.processes || []).map((p) => `
+        <tr>
+          <td class="proc-name">${p.name} <span style="color:var(--text-muted)">#${p.pid}</span></td>
+          <td class="num">${p.cpu_percent.toFixed(1)}%</td>
+          <td class="num">${p.rss_mb.toFixed(1)} MB</td>
+          <td class="num">${p.mem_percent.toFixed(1)}%</td>
+        </tr>
+      `).join('');
+      const totalRow = `
+        <tr class="total-row">
+          <td>${t('row_total')}</td>
+          <td class="num">${m.app_cpu_percent.toFixed(1)}%</td>
+          <td class="num" style="color:var(--accent)">${m.app_rss_mb.toFixed(1)} MB</td>
+          <td class="num" style="color:var(--accent)">${m.app_mem_percent.toFixed(1)}%</td>
+        </tr>
+      `;
+      tbody.innerHTML = rows + totalRow;
+
+      // Storage bars
+      const storageEl = document.getElementById('storage-list');
+      storageEl.innerHTML = (m.disks || []).map((d) => `
+        <div class="storage-row">
+          <div class="storage-head mono">
+            <span>${d.mount}</span>
+            <span>${d.used_mb.toFixed(1)} / ${d.total_mb.toFixed(1)} MB (${d.used_percent.toFixed(0)}%)</span>
+          </div>
+          <div class="bar-track">
+            <div class="bar-fill ${d.mount === '/jffs' ? 'accent' : ''}" style="transform:scaleX(${Math.min(1, d.used_percent / 100)})"></div>
+          </div>
+        </div>
+      `).join('');
+
+      renderActiveChart();
+    }
+
+    function renderActiveChart() {
+      if (chartRange === 'live') {
+        if (lastMetrics) renderChartSeries(lastMetrics.history || [], lastMetrics, null);
+      } else if (lastHistoryData) {
+        renderChartSeries(lastHistoryData.points || [], lastMetrics, lastHistoryData);
+      }
+    }
+
+    function renderChartSeries(hist, m, histMeta) {
+      const svg = document.getElementById('telemetry-svg');
+      const isCPU = chartMode === 'cpu';
+
+      document.getElementById('legend-sys-label').textContent = isCPU ? t('legend_sys_cpu') : t('legend_sys_mem');
+      document.getElementById('legend-app-label').textContent = isCPU ? t('legend_app_cpu') : t('legend_app_mem');
+      if (m) {
+        document.getElementById('legend-sys-val').textContent = isCPU ? `${m.system_cpu_percent.toFixed(1)}%` : `${m.mem_used_percent.toFixed(1)}%`;
+        document.getElementById('legend-app-val').textContent = isCPU ? `${m.app_cpu_percent.toFixed(1)}%` : `${m.app_mem_percent.toFixed(1)}% (${m.app_rss_mb.toFixed(1)} MB)`;
+      }
+
+      const sumEl = document.getElementById('history-summary');
+      const retEl = document.getElementById('history-retention');
+      if (chartRange === 'live') {
+        sumEl.textContent = `${t('summary_live')} · ${hist.length} ${t('summary_samples')}`;
+        retEl.textContent = `${t('retention_prefix')} 7 ${t('days_retention')} (metrics_history.jsonl)`;
+      } else if (histMeta && histMeta.stats) {
+        const st = histMeta.stats;
+        if (isCPU) {
+          sumEl.textContent = `${histMeta.range} · ${histMeta.total_samples} ${t('summary_samples')} · Sys ${t('summary_avg')} ${st.sys_cpu_avg.toFixed(1)}% / ${t('summary_peak')} ${st.sys_cpu_max.toFixed(1)}% · App ${t('summary_avg')} ${st.app_cpu_avg.toFixed(1)}% / ${t('summary_peak')} ${st.app_cpu_max.toFixed(1)}%`;
+        } else {
+          sumEl.textContent = `${histMeta.range} · ${histMeta.total_samples} ${t('summary_samples')} · Sys ${t('summary_avg')} ${st.sys_mem_avg.toFixed(1)}% / ${t('summary_peak')} ${st.sys_mem_max.toFixed(1)}% · App ${t('summary_avg')} ${st.app_rss_avg_mb.toFixed(1)} MB / ${t('summary_peak')} ${st.app_rss_max_mb.toFixed(1)} MB`;
+        }
+        retEl.textContent = `${t('retention_prefix')} ${histMeta.retention_days || 7} ${t('days_retention')}`;
+      }
+
+      const W = 760, H = 236;
+      const padL = 40, padR = 12, padT = 12, padB = 24;
+      const plotW = W - padL - padR;
+      const plotH = H - padT - padB;
+
+      let out = '';
+      [0, 25, 50, 75, 100].forEach((pct) => {
+        const y = padT + plotH * (1 - pct / 100);
+        out += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="rgba(237,237,237,0.06)" stroke-width="1"/>`;
+        out += `<text x="${padL - 8}" y="${y + 4}" text-anchor="end" fill="#85858b" font-family="IBM Plex Mono, monospace" font-size="11">${pct}%</text>`;
+      });
+
+      if (hist.length < 2) {
+        out += `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="#85858b" font-family="IBM Plex Sans, sans-serif" font-size="13">${t('waiting_telemetry')}</text>`;
+        svg.innerHTML = out;
+        return;
+      }
+
+      const maxPts = chartRange === 'live' ? 60 : hist.length;
+      const stepX = plotW / Math.max(1, maxPts - 1);
+      const offsetIdx = maxPts - hist.length;
+
+      const buildPoints = (getter) => hist.map((pt, i) => {
+        const x = padL + (offsetIdx + i) * stepX;
+        const val = Math.max(0, Math.min(100, getter(pt) || 0));
+        const y = padT + plotH * (1 - val / 100);
+        return [x, y];
+      });
+
+      const sysPts = buildPoints((p) => isCPU ? p.sys_cpu : p.sys_mem_pct);
+      const appPts = buildPoints((p) => isCPU ? p.app_cpu : p.app_mem_pct);
+
+      const toPath = (pts) => pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
+      const toArea = (pts) => {
+        const baseY = padT + plotH;
+        return `${toPath(pts)} L${pts[pts.length - 1][0].toFixed(1)},${baseY} L${pts[0][0].toFixed(1)},${baseY} Z`;
+      };
+
+      out += `<path d="${toArea(appPts)}" fill="rgba(56,189,248,0.10)"/>`;
+      out += `<path d="${toPath(sysPts)}" fill="none" stroke="#a1a1a6" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>`;
+      out += `<path d="${toPath(appPts)}" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+
+      const lastSys = sysPts[sysPts.length - 1];
+      const lastApp = appPts[appPts.length - 1];
+      out += `<circle cx="${lastSys[0]}" cy="${lastSys[1]}" r="3" fill="#a1a1a6"/>`;
+      out += `<circle cx="${lastApp[0]}" cy="${lastApp[1]}" r="3.5" fill="#38bdf8"/>`;
+
+      const fmtTime = (ts) => {
+        const d = new Date(ts * 1000);
+        if (chartRange === '24h' || chartRange === '7d') {
+          const mm = String(d.getMonth() + 1).padStart(2, '0');
+          const dd = String(d.getDate()).padStart(2, '0');
+          return `${mm}/${dd} ${d.toTimeString().slice(0, 5)}`;
+        }
+        return d.toTimeString().slice(0, 8);
+      };
+      out += `<text x="${padL}" y="${H - 4}" fill="#85858b" font-family="IBM Plex Mono, monospace" font-size="11">${fmtTime(hist[0].ts)}</text>`;
+      out += `<text x="${W - padR}" y="${H - 4}" text-anchor="end" fill="#85858b" font-family="IBM Plex Mono, monospace" font-size="11">${fmtTime(hist[hist.length - 1].ts)}</text>`;
+
+      svg.innerHTML = out;
+    }
+
+    async function fetchHistory() {
+      if (chartRange === 'live') return;
+      try {
+        const res = await fetch(`/api/metrics/history?range=${encodeURIComponent(chartRange)}`);
+        if (res.ok) {
+          lastHistoryData = await res.json();
+          renderActiveChart();
+        }
+      } catch (_) {}
+    }
+
+    async function fetchStatus() {
+      try {
+        const res = await fetch('/api/status');
+        if (res.ok) renderStatus(await res.json());
+      } catch (_) {}
+    }
+
+    async function fetchMetrics() {
+      try {
+        const res = await fetch('/api/metrics');
+        if (res.ok) renderMetrics(await res.json());
+      } catch (_) {}
+    }
+
+    document.getElementById('btn-open-web').addEventListener('click', () => {
+      window.open(routerWebURL(), '_blank', 'noopener');
+    });
+    document.getElementById('btn-jump-web').addEventListener('click', () => {
+      window.location.href = routerWebURL();
+    });
+
+    document.getElementById('btn-ping').addEventListener('click', async () => {
+      const el = document.getElementById('web-status');
+      el.className = 'status-line mono';
+      el.textContent = t('pinging');
+      try {
+        const res = await fetch('/api/ping', { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Ping failed');
+        el.className = 'status-line mono ok';
+        el.textContent = `${t('ping_ok')} · ${data.rtt_ms} ms`;
+        fetchStatus();
+      } catch (err) {
+        el.className = 'status-line mono err';
+        el.textContent = `${t('ping_fail')}: ${err.message}`;
+      }
+    });
+
+    document.getElementById('btn-copy-code').addEventListener('click', async () => {
+      const val = document.getElementById('local-pairing-code').value;
+      if (!val) return;
+      try {
+        await navigator.clipboard.writeText(val);
+        const btn = document.getElementById('btn-copy-code');
+        btn.textContent = t('btn_copied');
+        setTimeout(() => { btn.textContent = t('btn_copy'); }, 1500);
+      } catch (_) {}
+    });
+
+    document.getElementById('btn-pair-router').addEventListener('click', async () => {
+      const code = document.getElementById('router-code-input').value.trim();
+      const el = document.getElementById('pair-status');
+      if (!code) {
+        el.className = 'status-line err';
+        el.textContent = t('pair_empty');
+        return;
+      }
+      el.className = 'status-line';
+      el.textContent = t('pairing');
+      try {
+        const res = await fetch('/api/pair', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ pairing_code: code })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Pair failed');
+        el.className = 'status-line ok';
+        el.textContent = `${t('pair_ok')} · ${data.peer_id}`;
+        fetchStatus();
+        setTimeout(fetchMetrics, 1000);
+      } catch (err) {
+        el.className = 'status-line err';
+        el.textContent = `${t('pair_fail')}: ${err.message}`;
+      }
+    });
+
+    document.getElementById('btn-refresh').addEventListener('click', () => {
+      fetchStatus();
+      fetchMetrics();
+    });
+
+    function setQuickCmdsEnabled(enabled) {
+      document.querySelectorAll('.quick-cmd').forEach((b) => { b.disabled = !enabled; });
+    }
+
+    function initTerminal() {
+      const container = document.getElementById('xterm-container');
+      container.innerHTML = '';
+      if (window.Terminal) {
+        term = new window.Terminal({
+          cursorBlink: true,
+          fontSize: 13,
+          lineHeight: 1.35,
+          fontFamily: '"IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace',
+          theme: {
+            background: '#0f0f10',
+            foreground: '#ededed',
+            cursor: '#38bdf8',
+            selectionBackground: 'rgba(56, 189, 248, 0.25)'
+          }
+        });
+        if (window.FitAddon && window.FitAddon.FitAddon) {
+          fitAddon = new window.FitAddon.FitAddon();
+          term.loadAddon(fitAddon);
+        }
+        term.open(container);
+        if (fitAddon) fitAddon.fit();
+        term.onData((data) => {
+          if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: 'input', data }));
+          }
+        });
+        term.focus();
+      } else {
+        fallbackPre = document.createElement('pre');
+        fallbackPre.style.cssText = 'margin:0;height:280px;overflow:auto;color:#ededed;font-size:12px;white-space:pre-wrap;';
+        const inp = document.createElement('input');
+        inp.type = 'text';
+        inp.style.marginTop = '8px';
+        inp.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' && ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: 'input', data: inp.value + '\n' }));
+            inp.value = '';
+          }
+        });
+        container.appendChild(fallbackPre);
+        container.appendChild(inp);
+      }
+    }
+
+    function writeTerm(text) {
+      if (term) term.write(text);
+      else if (fallbackPre) {
+        fallbackPre.textContent += text;
+        fallbackPre.scrollTop = fallbackPre.scrollHeight;
+      }
+    }
+
+    function closeSSH() {
+      if (ws) {
+        try { ws.close(); } catch (_) {}
+        ws = null;
+      }
+      document.getElementById('btn-ssh-disconnect').style.display = 'none';
+      document.getElementById('btn-ssh-connect').disabled = false;
+      document.getElementById('term-dot').className = 'live-dot';
+      setQuickCmdsEnabled(false);
+    }
+
+    document.getElementById('ssh-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      closeSSH();
+      const username = document.getElementById('ssh-user').value.trim();
+      const password = document.getElementById('ssh-pass').value;
+      const statusEl = document.getElementById('ssh-status');
+
+      initTerminal();
+      const wsProto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      ws = new WebSocket(`${wsProto}//${window.location.host}/api/ssh/ws`);
+
+      statusEl.className = 'status-line';
+      statusEl.textContent = t('ssh_connecting');
+      document.getElementById('btn-ssh-connect').disabled = true;
+      document.getElementById('btn-ssh-disconnect').style.display = 'inline-flex';
+      document.getElementById('term-title').textContent = `ssh://${username}@${routerSSHTarget}`;
+
+      ws.onopen = () => {
+        const cols = term ? term.cols : 100;
+        const rows = term ? term.rows : 24;
+        ws.send(JSON.stringify({ type: 'auth', username, password, cols, rows }));
+      };
+
+      ws.onmessage = (ev) => {
+        const msg = JSON.parse(ev.data);
+        if (msg.type === 'output') {
+          writeTerm(msg.data);
+        } else if (msg.type === 'status') {
+          statusEl.className = 'status-line';
+          statusEl.textContent = msg.data;
+        } else if (msg.type === 'connected') {
+          statusEl.className = 'status-line ok';
+          statusEl.textContent = `${t('ssh_connected')} (${username})`;
+          document.getElementById('term-dot').className = 'live-dot ok';
+          setQuickCmdsEnabled(true);
+          if (term) term.focus();
+        } else if (msg.type === 'error') {
+          statusEl.className = 'status-line err';
+          statusEl.textContent = msg.data;
+          writeTerm(`\r\n\x1b[31m${msg.data}\x1b[0m\r\n`);
+          closeSSH();
+        } else if (msg.type === 'closed') {
+          statusEl.className = 'status-line';
+          statusEl.textContent = t('ssh_closed');
+          closeSSH();
+        }
+      };
+
+      ws.onclose = () => { closeSSH(); };
+    });
+
+    document.getElementById('btn-ssh-disconnect').addEventListener('click', closeSSH);
+    document.getElementById('btn-term-clear').addEventListener('click', () => {
+      if (term) term.clear();
+      if (fallbackPre) fallbackPre.textContent = '';
+    });
+    document.querySelectorAll('.quick-cmd').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: 'input', data: btn.dataset.cmd }));
+          if (term) term.focus();
+        }
+      });
+    });
+
+    window.addEventListener('resize', () => {
+      if (fitAddon && term) {
+        fitAddon.fit();
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows }));
+        }
+      }
+    });
+
+    applyLang();
+    fetchStatus();
+    fetchMetrics();
+    setInterval(fetchStatus, 8000);
+    setInterval(fetchMetrics, 2500);
+    setInterval(fetchHistory, 10000);
+  </script>
+</body>
+</html>

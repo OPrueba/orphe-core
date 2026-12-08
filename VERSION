@@ -1,0 +1,5 @@
+build_time_utc=2026-12-07T15:06:31Z
+source_revision=f592acd
+build_mode=standard
+platforms=darwin-amd64 darwin-arm64 linux-amd64 linux-arm64 linux-mipsle windows-amd64 windows-arm64
+mobile=OrpheCore.xcframework orphe-core.aar

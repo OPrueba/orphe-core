@@ -1,0 +1,8 @@
+framework module "OrpheCore" {
+	header "ref.h"
+    header "Mobile.objc.h"
+    header "Universe.objc.h"
+    header "OrpheCore.h"
+
+    export *
+}

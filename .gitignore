@@ -1,0 +1,25 @@
+# OS metadata
+.DS_Store
+
+# Orphe-Core runtime state & logs (never commit private keys or demo state)
+.orphe-core/
+demo-*/
+identity.json
+peers.json
+application.json
+ready.json
+*.log
+
+# Local workspace artifacts when switching between source and binary-sdk branches
+/bin/
+/build/
+/dist/
+/orphe-core
+/internal/
+/third_party/
+/cmd/
+/pkg/
+/api/
+/docs/
+/tools/
+/coverage.out
